@@ -1094,6 +1094,7 @@ class CustomHTML2Text(HTML2Text):
         self.current_preserved_tag = None
         self.preserved_content = []
         self.preserve_depth = 0
+        self._template_depth = 0
         self.handle_code_in_pre = handle_code_in_pre
 
         # Configuration options
@@ -1122,6 +1123,7 @@ class CustomHTML2Text(HTML2Text):
 
     def close(self):
         super().close()
+        self._template_depth = 0
         # A preserved tag that never got its end tag (an implicitly closed
         # <p> or <li>, or cut-off HTML) still holds the rest of the document.
         # Write it out as raw HTML rather than lose it.
@@ -1132,6 +1134,21 @@ class CustomHTML2Text(HTML2Text):
             self.current_preserved_tag = None
 
     def handle_tag(self, tag, attrs, start):
+        # Template fragments are inert. Skip tags as well as text so links
+        # inside them cannot affect references or the document base URL.
+        if self._template_depth:
+            if tag == "template":
+                self._template_depth += 1 if start else -1
+            return
+        if (
+            tag == "template"
+            and start
+            and not self.preserve_depth
+            and tag not in self.preserve_tags
+        ):
+            self._template_depth = 1
+            return
+
         # Let the parent class handle <base> (it updates the base URL for
         # relative links). Must run before preserved tags since <base> is in <head>
         if tag == "base" and start:
@@ -1212,6 +1229,8 @@ class CustomHTML2Text(HTML2Text):
 
     def handle_data(self, data, entity_char=False):
         """Override handle_data to capture content within preserved tags."""
+        if self._template_depth:
+            return
         if self.preserve_depth > 0:
             self.preserved_content.append(data)
             return
