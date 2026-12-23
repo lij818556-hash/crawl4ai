@@ -1134,7 +1134,7 @@ class CustomHTML2Text(HTML2Text):
             self.current_preserved_tag = None
 
     def handle_tag(self, tag, attrs, start):
-        # Template fragments are inert. Skip tags as well as text so links
+        # Ordinary templates are inert. Skip tags as well as text so links
         # inside them cannot affect references or the document base URL.
         if self._template_depth:
             if tag == "template":
@@ -1145,6 +1145,8 @@ class CustomHTML2Text(HTML2Text):
             and start
             and not self.preserve_depth
             and tag not in self.preserve_tags
+            # Declarative shadow roots can contain visible page content.
+            and (attrs.get("shadowrootmode") or "").lower() not in ("open", "closed")
         ):
             self._template_depth = 1
             return
