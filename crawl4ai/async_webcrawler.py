@@ -910,7 +910,18 @@ class AsyncWebCrawler:
         # Skip it when the markdown input still has the tag: html2text applies
         # it itself, and applying a relative <base> twice doubles its path.
         if base_tag_match and not re.search(r'<base\s', markdown_input_html, re.IGNORECASE):
-            base_url = urljoin(base_url, base_tag_match.group(1))
+            href = base_tag_match.group(1)
+            # Cleaning may have removed a template along with its inert base.
+            # Only parse again when a template precedes the candidate.
+            if re.search(r"<template\b", html[:base_tag_match.start()], re.I):
+                from lxml import html as lhtml
+
+                doc = lhtml.document_fromstring(
+                    html.encode("utf-8"), parser=lhtml.HTMLParser(encoding="utf-8")
+                )
+                href = doc.xpath("string((//base[@href and not(ancestor::template)])[1]/@href)")
+            if href:
+                base_url = urljoin(base_url, href)
 
         markdown_result: MarkdownGenerationResult = (
             markdown_generator.generate_markdown(
